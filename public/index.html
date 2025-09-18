@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>FX 読み上げ（15秒ごと）</title>
+  <style>
+    body {
+      margin: 0;
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: url("ru8.png") center/contain no-repeat #555;
+    }
+    #panel {
+      background: rgba(0,0,0,0.6);
+      color: white;
+      padding: 20px;
+      border-radius: 12px;
+      text-align: center;
+      font-family: sans-serif;
+      min-width: 320px;
+    }
+    button {
+      margin: 5px;
+      padding: 6px 12px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    select, input[type=range] {
+      margin: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div id="panel">
+    <h3>FX 読み上げ（15秒ごと）</h3>
+    <button onclick="start()">▶ 再生</button>
+    <button onclick="stop()">■ 停止</button>
+    <label>音量 <input id="vol" type="range" min="0" max="1" step="0.1" value="1"></label>
+    <br>
+    <label>通貨
+      <select id="pair">
+        <option value="USDJPY">USDJPY（ドル円）</option>
+        <option value="EURJPY">EURJPY（ユーロ円）</option>
+        <option value="GBPJPY">GBPJPY（ポンド円）</option>
+        <option value="AUDJPY">AUDJPY（豪ドル円）</option>
+        <option value="EURUSD">EURUSD（ユーロドル）</option>
+        <option value="GBPUSD">GBPUSD（ポンドドル）</option>
+      </select>
+    </label>
+    <p id="status"></p>
+    <p style="font-size:12px;">Facts only / Not investment advice (JST).</p>
+  </div>
+
+  <script>
+    let timer = null;
+    const vol = document.getElementById("vol");
+    const status = document.getElementById("status");
+    const pairSel = document.getElementById("pair");
+
+    async function getPrice(pair) {
+      const res = await fetch(`/price?pair=${pair}`);
+      return await res.json();
+    }
+
+    function jstTime() {
+      return new Date().toLocaleTimeString("ja-JP", { hour12: false });
+    }
+
+    async function speakOnce() {
+      const pair = pairSel.value;
+      const info = await getPrice(pair);
+      if (!info || info.error) {
+        status.textContent = "Error: " + (info?.error || "no data");
+        return;
+      }
+      const pRaw = info.price;
+      // JPYクロスは2桁、それ以外は4桁
+      const dec = pair.endsWith("JPY") ? 2 : 4;
+      const pStr = Number(pRaw).toFixed(dec);
+
+      const mapName = {
+        USDJPY: "ドル円",
+        EURJPY: "ユーロ円",
+        GBPJPY: "ポンド円",
+        AUDJPY: "豪ドル円",
+        EURUSD: "ユーロドル",
+        GBPUSD: "ポンドドル"
+      };
+      const name = mapName[pair] || pair;
+
+      const txt = `${name}、現在 ${pStr}、${jstTime()}。`;
+      status.textContent = txt;
+
+      const u = new SpeechSynthesisUtterance(txt);
+      u.lang = "ja-JP";
+      u.volume = parseFloat(vol.value);
+      speechSynthesis.speak(u);
+    }
+
+    function start() {
+      stop();
+      speakOnce();
+      timer = setInterval(speakOnce, 15000); // ← 15秒ごと
+    }
+    function stop() {
+      if (timer) clearInterval(timer);
+      timer = null;
+      speechSynthesis.cancel();
+    }
+  </script>
+</body>
+</html>
+
